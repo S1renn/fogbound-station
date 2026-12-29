@@ -1,0 +1,153 @@
+/* World coordinates are in metres. Y is up. The dispatcher works on the XZ plane. */
+(function (root) {
+  'use strict';
+  const sites = {
+    radio: {x:-139,z:-56,name:'广播塔', icon:'radio',tag:'频率',hint:'接收最后一班车的求救信号',part:'电台呼号'},
+    power: {x:139,z:-60,name:'变电所',icon:'zap',tag:'电压',hint:'恢复隧道闸门的备用供电',part:'供电编号'},
+    shop: {x:140,z:63,name:'检修库',icon:'wrench',tag:'车厢',hint:'寻找能隔绝毒雾的密封舱',part:'舱室编号'},
+    clinic: {x:-132,z:64,name:'医务站',icon:'med',hint:'取回两枚备用滤芯，延长两天'},
+    exit: {x:0,z:-103,name:'北线隧道',icon:'lock',hint:'集齐三条线索后，乘车穿越封锁线'}
+  };
+  const supply = [
+    {id:'track',x:-72,z:-53,name:'备用钢轨',desc:'轨道上限 +40 米',icon:'track'},
+    {id:'air',x:69,z:54,name:'备用滤芯',desc:'滤芯 +1 天',icon:'filter'}
+  ];
+  const parts = ['radio','power','shop'];
+  // Physical structures padded to leave room for the width of a railcar.
+  const walls = [
+    [-28,28,-5,29],[-156,-123,-86,-60],[118,161,-94,-64],
+    [121,160,67,94],[-149,-115,68,95],[-21,21,-130,-106],
+    [-91,-68,4,22],[39,55,-83,-63]
+  ];
+  const zones = [{x:85,z:-28,r:20},{x:-49,z:65,r:14}];
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
+  function lineDistance(p,a,b) {
+    const u=b.x-a.x,v=b.z-a.z;
+    return distance(p,mix(a,b,Math.max(0,Math.min(1,((p.x-a.x)*u+(p.z-a.z)*v)/(u*u+v*v||1)))));
+  }
+  const near=(points,p,r)=>points.some((a,i)=>i && lineDistance(p,points[i-1],a)<r);
+  function inBlock(a,w) {return a.x>w[0]&&a.x<w[1]&&a.z>w[2]&&a.z<w[3];}
+  function free(a){return Math.abs(a.x)<=174 && a.z>=-105 && a.z<=99 && !walls.some(w=>inBlock(a,w));}
+  function clear(a,b) {
+    // Liang–Barsky slab intersections, with open edges so a segment can follow a wall.
+    for (const w of walls) {
+      let lo=0,hi=1;
+      for (let j=0;j<4;j+=2) {
+        const k=j?'z':'x',d=b[k]-a[k];
+        if (Math.abs(d)<1e-8) {if(a[k]<=w[j]||a[k]>=w[j+1]) {hi=-1;break;}}
+        else {
+          const e=(w[j]-a[k])/d,f=(w[j+1]-a[k])/d;
+          lo=Math.max(lo,Math.min(e,f)); hi=Math.min(hi,Math.max(e,f));
+        }
+      }
+      if (lo+1e-7<hi) return false;
+    }
+    return true;
+  }
+  const corners=walls.flatMap(([a,b,c,d])=>[[a-2,c-2],[b+2,c-2],[a-2,d+2],[b+2,d+2]])
+    .map(([x,z])=>({x,z})).filter(free);
+  // Find the shortest clear polyline; manual waypoints remain hard constraints.
+  function connect(a,b) {
+    if (clear(a,b)) return [b];
+    const nodes=[a,b,...corners],d=nodes.map(()=>Infinity),prev=[],visited=[];
+    d[0]=0;
+    while(true) {
+      let k=-1;
+      for(let i=0;i<nodes.length;i++) if(!visited[i]&&isFinite(d[i])&&(k<0||d[i]<d[k])) k=i;
+      if(k<0) return null;
+      if(k===1) break;
+      visited[k]=true;
+      nodes.forEach((n,i)=>{
+        const cost=d[k]+distance(nodes[k],n);
+        if(!visited[i]&&cost<d[i]&&clear(nodes[k],n)) { d[i]=cost;prev[i]=k; }
+      });
+    }
+    const result=[];
+    for(let k=1;k;k=prev[k]) result.unshift(nodes[k]);
+    return result;
+  }
+  function smooth(polyline) {
+    const out=[polyline[0]];
+    for(let i=1;i<polyline.length-1;i++) {
+      const a=polyline[i-1],b=polyline[i],c=polyline[i+1];
+      const d1=distance(a,b),d2=distance(b,c);
+      if(Math.min(d1,d2)<.01) continue;
+      const r=Math.min(i===1?7:14,d1*.46,d2*.46);
+      const p=mix(b,a,r/d1),q=mix(b,c,r/d2);
+      for(let k=0;k<=8;k++) {const t=k/8;out.push(mix(mix(p,b,t),mix(b,q,t),t));}
+    }
+    out.push(polyline[polyline.length-1]);
+    return out;
+  }
+  function measure(line) {
+    const cum=[0];
+    for(let i=1;i<line.length;i++)cum.push(cum[i-1]+distance(line[i],line[i-1]));
+    const length=cum[cum.length-1];
+    function at(t) {
+      if(t<=0||!length)return line[0];
+      if(t>=length)return line[line.length-1];
+      const j=cum.findIndex(l=>l>=t);
+      return mix(line[j-1],line[j],(t-cum[j-1])/(cum[j]-cum[j-1]));
+    }
+    return {line,at,length};
+  }
+  function plan(state,points,target) {
+    const dest=sites[target], goals=dest?[...points,dest]:points.slice();
+    if(!goals.length)return null;
+    const side=goals[0].x<0?-1:1;
+    const nodes=[{x:0,z:0},{x:side*32,z:0}];
+    let error='';
+    for(const goal of goals) {
+      const prev=nodes[nodes.length-1];
+      if(!free(goal)){error='这里是禁入区，请改选空地';break;}
+      if(distance(prev,goal)<.2)continue;
+      const seg=connect(prev,goal);
+      if(!seg){error='线路不通，请另选途经点';break;}
+      nodes.push(...seg);
+    }
+    for(let i=2;i<nodes.length;i++){
+      const a=nodes[i-2],b=nodes[i-1],c=nodes[i];
+      const dot=(b.x-a.x)*(c.x-b.x)+(b.z-a.z)*(c.z-b.z);
+      if(dot/Math.max(.01,distance(a,b)*distance(b,c))<-.82)error='弯道太急，请移动或撤销转折点';
+    }
+    const path=measure(smooth(nodes)), cost=Math.max(0,Math.ceil(path.length-24));
+    const blocked=zones.find(z=>near(path.line,z,z.r+1));
+    const grabs=supply.filter(p=>!state.taken[p.id]&&near(path.line,p,7));
+    if(!error && blocked)error='线路穿过干扰区，点击圈外空地加一个弯道';
+    if(!error && cost>state.capacity)error='轨道不足，还差 '+(cost-state.capacity)+' 米';
+    if(!error && target==='exit'&&!complete(state))error='还需 '+(3-count(state))+' 条线索才能进入隧道';
+    if(!error && target && state.found[target])error='这里已调查，请选择其他目的地';
+    return {...path,cost,target,error,blocked,grabs,side};
+  }
+  function count(state){return parts.filter(k=>state.found[k]).length;}
+  function complete(state){return count(state)===3;}
+  function fresh(){
+    const digits=Array.from({length:9},(_,i)=>i+1);
+    function digit(){return digits.splice(Math.floor(Math.random()*digits.length),1)[0];}
+    return {version:3,day:1,air:5,capacity:165,found:{},taken:{},codes:{radio:digit(),power:digit(),shop:digit()},
+      freq:3+Math.floor(Math.random()*6),amps:[7,9,10,11][Math.floor(Math.random()*4)],
+      points:[],target:'',phase:'day',distance:0,stories:[],run:0};
+  }
+  function arrive(s,id) {
+    if (s.found[id])return;
+    s.found[id]=s.day;
+    if(id==='clinic')s.air+=2;
+    s.stories.unshift({day:s.day,text:sites[id].name+' · '+(sites[id].part?sites[id].part+' '+s.codes[id]:'回收两枚滤芯')});
+  }
+  function collect(s,id){
+    if(s.taken[id])return;
+    s.taken[id]=true;
+    if(id==='air')s.air++;
+    if(id==='track')s.capacity+=40;
+    s.stories.unshift({day:s.day,text:'沿线回收 · '+supply.find(t=>t.id===id).desc});
+  }
+  function dawn(s) {
+    s.air--;s.distance=0;s.target='';s.points=[];
+    if(s.air<=0)s.phase='lost';
+    else {s.day++;s.phase='day';}
+  }
+  const api={sites,parts,walls,zones,supply,distance,lineDistance,near,mix,measure,plan,free,complete,count,fresh,arrive,collect,dawn};
+  root.Rail=api;
+  if(typeof module!=='undefined')module.exports=api;
+})(globalThis);
