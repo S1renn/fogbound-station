@@ -3,10 +3,10 @@
   'use strict';
   const sites = {
     radio: {x:-139,z:-56,name:'广播塔', icon:'radio',tag:'频率',hint:'接收最后一班车的求救信号',part:'电台呼号'},
-    power: {x:139,z:-60,name:'变电所',icon:'zap',tag:'电压',hint:'恢复隧道闸门的备用供电',part:'供电编号'},
+    power: {x:139,z:-60,name:'变电所',icon:'zap',tag:'电流',hint:'恢复隧道闸门的备用供电',part:'供电编号'},
     shop: {x:140,z:63,name:'检修库',icon:'wrench',tag:'车厢',hint:'寻找能隔绝毒雾的密封舱',part:'舱室编号'},
     clinic: {x:-132,z:64,name:'医务站',icon:'med',hint:'取回两枚备用滤芯，延长两天'},
-    exit: {x:0,z:-103,name:'北线隧道',icon:'lock',hint:'集齐三条线索后，乘车穿越封锁线'}
+    exit: {x:0,z:-99,name:'北线隧道',icon:'lock',hint:'登上密封舱，乘车穿越封锁线'}
   };
   const supply = [
     {id:'track',x:-72,z:-53,name:'备用钢轨',desc:'轨道上限 +40 米',icon:'track'},
@@ -73,7 +73,9 @@
       const a=polyline[i-1],b=polyline[i],c=polyline[i+1];
       const d1=distance(a,b),d2=distance(b,c);
       if(Math.min(d1,d2)<.01) continue;
-      const r=Math.min(i===1?7:14,d1*.46,d2*.46);
+      let r=Math.min(i===1?7:14,d1*.46,d2*.46);
+      // Round only within the clear area on the inside of this bend.
+      while (r>.05 && !clear(mix(b,a,r/d1),mix(b,c,r/d2))) r/=2;
       const p=mix(b,a,r/d1),q=mix(b,c,r/d2);
       for(let k=0;k<=8;k++) {const t=k/8;out.push(mix(mix(p,b,t),mix(b,q,t),t));}
     }
@@ -94,6 +96,8 @@
   }
   function plan(state,points,target) {
     const dest=sites[target], goals=dest?[...points,dest]:points.slice();
+    // The final span must line up with the fixed track through the blast gate.
+    if(target==='exit')goals.splice(-1,0,{x:0,z:-80});
     if(!goals.length)return null;
     const side=goals[0].x<0?-1:1;
     const nodes=[{x:0,z:0},{x:side*32,z:0}];
@@ -114,7 +118,7 @@
     const path=measure(smooth(nodes)), cost=Math.max(0,Math.ceil(path.length-24));
     const blocked=zones.find(z=>near(path.line,z,z.r+1));
     const grabs=supply.filter(p=>!state.taken[p.id]&&near(path.line,p,7));
-    if(!error && blocked)error='线路穿过干扰区，点击圈外空地加一个弯道';
+    if(!error && blocked)error='线路穿过干扰区，请在圈外空地加一个弯道';
     if(!error && cost>state.capacity)error='轨道不足，还差 '+(cost-state.capacity)+' 米';
     if(!error && target==='exit'&&!complete(state))error='还需 '+(3-count(state))+' 条线索才能进入隧道';
     if(!error && target && state.found[target])error='这里已调查，请选择其他目的地';
@@ -125,9 +129,9 @@
   function fresh(){
     const digits=Array.from({length:9},(_,i)=>i+1);
     function digit(){return digits.splice(Math.floor(Math.random()*digits.length),1)[0];}
-    return {version:3,day:1,air:5,capacity:165,found:{},taken:{},codes:{radio:digit(),power:digit(),shop:digit()},
+    return {version:4,day:1,air:5,capacity:165,found:{},taken:{},codes:{radio:digit(),power:digit(),shop:digit()},
       freq:3+Math.floor(Math.random()*6),amps:[7,9,10,11][Math.floor(Math.random()*4)],
-      points:[],target:'',phase:'day',distance:0,stories:[],run:0};
+      points:[],target:'',phase:'day',distance:0,stories:[],run:0,dial:0,fuses:0,latches:0,pin:'',gate:0};
   }
   function arrive(s,id) {
     if (s.found[id])return;

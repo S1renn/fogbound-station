@@ -63,6 +63,7 @@ function materialKit() {
   sign('arrow','←   北 线','#153339','#fff1d1',384,128,73,true,true);
   sign('med','+','#dad4bf','#a10800',128,128,155,false);
   sign('tunnel','北 线    0 1','#1a262b','#eedbb4',512,128,78,true,true);
+  sign('north','北  线   |   接 应 站','#1e4037','#fff4d2',768,162,96,true,true);
   sign('exitLamp','闸 门 已 锁','#100e0d','#ff5223',512,112,74,true,true);
   sign('openLamp','允 许 通 行','#0d1717','#89ffd3',512,112,74,true,true);
   sign('cargo','检  修  库','#40231c','#f9e1b4',512,128,79,true,true);

@@ -1,7 +1,11 @@
 const {chromium}=require('playwright');
 const fs=require('fs'),path=require('path');
 (async()=>{
-const browser=await chromium.launch({channel:'msedge',headless:true});
+const browser=await chromium.launch({
+  executablePath:process.env.CHROME||undefined,
+  channel:!process.env.CHROME&&process.platform==='win32'?'msedge':undefined,
+  args:process.env.GPU?['--enable-gpu','--use-angle=gl']:['--enable-unsafe-swiftshader']
+});
 try{
 const page=await browser.newPage({viewport:{width:1366,height:768}});
 page.on('pageerror',e=>console.log('JS ERR',e.stack)); page.on('console',msg=>{if(msg.type()!=='warning'||msg.text().length>300)console.log(msg.text())});

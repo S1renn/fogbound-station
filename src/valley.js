@@ -93,6 +93,9 @@ function buildValley(world) {
     }
     b.shade(x,10.1,5,1.78,1.079);
   }
+  // The folded note on the first bench is readable from the aisle.
+  box(-10.67,1.67,10.03,.31,.016,.23,'cream',.18);
+  box(-10.64,1.682,10.02,.012,.006,.22,'iron',.18);
   // Dispatch terminal and small readable objects.
   box(-1.3,1.67,8.88,2.43,1.16,1.1,'green');box(-1.3,2.26,8.88,2.52,.106,1.17,'iron');
   box(-1.3,2.7,8.97,1.11,.88,.81,'coal');plane(-1.3,2.71,8.55,.91,.61,'screen',PI);
@@ -216,7 +219,7 @@ function buildValley(world) {
   // Northern cut through the mountainside, with a separate movable blast gate.
   for(let i=-5;i<=5;i++){
     if(!i)continue;
-    b.add(UNIT.sphere,'rock',i*11,4,-127-rand()*8,14+rand()*5,17+rand()*17,16+rand()*5,rot(0,rand(),rand()*.4));
+    b.add(UNIT.sphere,'rock',i*11+Math.sign(i)*12,4,-127-rand()*8,14+rand()*5,17+rand()*17,16+rand()*5,rot(0,rand(),rand()*.4));
   }
   for(const s of [-1,1]) {
     box(s*8,6.45,-119,7.28,13,18,'slab');box(s*8,6.4,-109.82,8.13,13.16,.52,'concrete');
@@ -226,11 +229,29 @@ function buildValley(world) {
   }
   box(0,11.18,-119,24.84,5.6,19.32,'concrete');box(0,10,-148,13,3,62,'coal');
   plane(0,12.03,-109.26,8,1.68,'tunnel');box(0,14.31,-119,25.2,.58,19.84,'iron');
-  const gate=new Batch(m);gate.plane(0,4.35,-110.29,9.5,8.7,'door');gate.plane(0,9.57,-109.22,4.38,.94,'exitLamp');world.gate=gate.build(scene);
+  const gate=new Batch(m);gate.plane(0,4.35,-110.29,9.5,8.7,'door');world.gate=gate.build(scene);
+  const locked=new Batch(m);locked.plane(0,9.57,-109.22,4.38,.94,'exitLamp');world.locked=locked.build(scene);
   const op=new Batch(m);op.plane(0,9.57,-109.22,4.38,.94,'openLamp');
+  for(const s of [-1,1])op.box(s*4.93,8.72,-108.95,1.1,.67,.06,'go');
   for(let n=0;n<10;n++)op.box(0,8.25,-114-n*6,2.44,.31,.96,'lit');
-  drawRail(scene,m,Rail.measure([{x:0,z:-102.99},{x:0,z:-185}]));
+  drawRail(scene,m,Rail.measure([{x:0,z:Rail.sites.exit.z},{x:0,z:-268}]));
   world.open=op.build(scene);world.open.visible=false;
+  // Receiving platform beyond the blast door. The train stops here at daybreak.
+  box(6.9,.47,-200,9.4,.94,36,'concrete');
+  box(6.9,.995,-200,9.54,.14,36,'slab');
+  box(2.57,1.08,-200,.19,.02,36,'yellow');
+  for(let j=0;j<12;j++)box(3.02,1.08,-216+j*3,.07,.02,1.65,'ivory');
+  for(const x of [5.9,10.7])box(x,3.37,-187,.15,4.7,.15,'green');
+  box(8.3,5,-187,5.45,1.32,.25,'dark');
+  plane(8.3,5,-187.14,5.31,1.18,'north',PI);
+  hangar(20,-196,12,7,17,'wall');
+  flood(10,-201,8,-1);
+  for(const z of [-189,-191,-193])crate(9.3,1.08,z,1.5);
+  for(let z=-183;z>-251;z-=16)pole(-7,z);
+  box(-4.3,2.7,-207,.21,5.4,.22,'iron');
+  box(-4.3,5.2,-207,.94,1.65,.29,'black');
+  cyl(-4.3,5.03,-207.18,.28,.15,'go',16,PI/2);
+  shine(-4.3,5.03,-207.32,3.8,0x79ffae);
   // Industrial silhouettes behind the fog.
   for(let s of [-1,1]) {
     for(let i=-2;i<=2;i++){
@@ -250,7 +271,11 @@ function buildValley(world) {
     uv.setXY(i,x/6.8,z/6.8);
     const outside=Math.max(Math.abs(x)-176,Math.abs(z)-110,0);
     const hills=clamp(outside*.012,0,1)*(33+rand()*7+Math.sin(x*.1+z*.07)*9+Math.cos(z*.097)*7);
-    if(outside>1&&!(Math.abs(x)<8&&z<0))position.setY(i,hills);
+    if(outside>1) {
+      const width=8+clamp((-z-163)/26,0,1)*34;
+      const cut=z<-110?clamp((Math.abs(x)-width)/16,0,1):1;
+      position.setY(i,hills*cut);
+    }
     const noise=Math.sin(x*.36+Math.cos(z*.094))*Math.sin(z*.227)+Math.sin(x*.07+z*.132)*.74+rand()*.66;
     const a=clamp(.68+noise*.29,.32,1.28);
     colors.push(a*(.98+Math.cos(z*.075+x*.03)*.11),a*(1.01+Math.sin(.4*x)*.082),a*.91);
@@ -267,7 +292,7 @@ function buildValley(world) {
   }
   for(let i=0;i<1850;i++) {
     const x=(rand()-.5)*490,z=(rand()-.5)*340,outer=Math.max(Math.abs(x)-170,Math.abs(z)-101);
-    if(outer<-1||Math.abs(x)<13&&z<-70)continue;
+    if(outer<-1||Math.abs(x)<16&&z<-70)continue;
     pine(x,z,10+rand()*18,Math.max(0,outer*.18-2));
   }
   const clearForTree=(p)=>Rail.free(p)&&!(Math.abs(p.x)<32&&Math.abs(p.z)<25) &&
@@ -282,13 +307,17 @@ function buildValley(world) {
   world.scatter=path=>{
     disposeGeometry(world.smallTrees);const green=new Batch(m);
     trees.forEach(({x,z,h,a})=>{
-      if(path&&Rail.near(path.line,{x,z},4.1))return;
+      if(path&&Rail.near(path.line,{x,z},8.5))return;
       green.plane(x,h*.493,z,h*.67,h,'pine',a);green.plane(x,h*.493,z,h*.67,h,'pine',a+PI/2);
       green.shade(x,z,h*.9,h*.85,.024,'shadow');
     });
     world.smallTrees=green.build(scene);
   };
   world.scatter(null);
+  for(let i=0;i<145;i++){
+    const x=(i%2?1:-1)*(14+rand()*24);
+    if(x<0||x>28)pine(x,-186-rand()*83,9+rand()*15);
+  }
   for(let i=0;i<3500;i++) {
     const x=rand()*360-180,z=rand()*215-107,h=rand()*.83+.35;
     if(Math.abs(x)<25&&z<16&&z>-3.66)continue;

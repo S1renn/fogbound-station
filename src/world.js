@@ -19,7 +19,7 @@ class Valley {
     this.fill=new T.PointLight(0xffd291,0,12,1.38);
     this.scene.add(this.spot,this.spot.target,this.fill);
     this.player={x:-15.2,z:7.26,yaw:-1.094,pitch:.018,bob:0};
-    this.view='platform';this.chart={angle:0,zoom:1,x:0,z:0};
+    this.view='platform';this.chart={angle:0,zoom:1,x:0,z:0,top:0,bottom:0};
     this.night=0;this.dark=false;this.far=false;this.lit=false;this.t=0;this.quality=1;
     this.ray=new T.Raycaster();this.ground=new T.Plane(V(0,1,0),0);
     buildValley(this);this.train=locomotive(this.scene,this.m);
@@ -74,13 +74,14 @@ class Valley {
     this.scatter(route&&!route.error?route:null);this.r.shadowMap.needsUpdate=true;
   }
   pose(path,travel,reversing) {
+    this.travel=travel;this.reversing=reversing;this.path=path;
     const a=path?path.at(travel):{x:0,z:0},p=path?path.at(travel-3.5):a,q=path?path.at(travel+3.5):{x:-1,z:0};
     this.train.position.set(a.x,0,a.z);
     const dir=V(q.x-p.x,0,q.z-p.z).normalize();
     if(!dir.lengthSq())dir.set(0,0,-1);
     this.train.rotation.y=Math.atan2(dir.z,-dir.x);
     this.dir=dir.multiplyScalar(reversing?-1:1);this.pos=this.train.position;
-    this.spot.position.copy(this.pos).addScaledVector(this.dir,6.48);this.spot.position.y=3.25;
+    this.spot.position.copy(this.pos).addScaledVector(this.dir,7.15);this.spot.position.y=3.25;
     this.spot.target.position.copy(this.pos).addScaledVector(this.dir,30);this.spot.target.position.y=.2;
     this.fill.position.copy(this.pos).addScaledVector(this.dir,8);this.fill.position.y=2.9;
   }
@@ -103,27 +104,60 @@ class Valley {
     this.train.userData.lights.forEach(o=>o.material.opacity=.77+.23*t);
   }
   setView(view){this.view=view;this.active=view==='map'?this.ortho:this.cam;this.setCamera();}
+  siteCamera(){
+    const {cam,site}=this, narrow=this.w<740;
+    const angles={
+      radio:[-123,8,-35,-145,10,-68],power:[112,9,-40,140,9,-71],
+      clinic:[-115,6,44,-132,4,74],shop:[121,6,44,139,5,72],
+      exit:[-9,6,-79,0,6,-110]
+    };
+    const [x,y,z,tx,ty,tz]=angles[site];
+    cam.position.set(x,y,z);cam.lookAt(tx,ty,tz);
+    if(narrow)cam.rotateX(-.25);
+    else cam.rotateY(-Math.atan(Math.min(.44,220/this.h)));
+  }
   setCamera(){
     const {cam,ortho,chart,player:p,dir,pos}=this;
     if(this.active===ortho){
       const a=chart.angle,aspect=this.w/this.h;
-      const extent=Math.max(139,198/aspect)/chart.zoom;
+      const extent=Math.max(114*this.h/Math.max(100,this.h-chart.top-chart.bottom),195/aspect)/chart.zoom;
       Object.assign(ortho,{top:extent,bottom:-extent,left:-extent*aspect,right:extent*aspect});
-      ortho.position.set(chart.x+Math.sin(a)*154,340,chart.z+Math.cos(a)*154);
-      ortho.lookAt(chart.x,0,chart.z);ortho.updateProjectionMatrix();
+      const z=chart.z-9+(chart.bottom-chart.top)*extent*1.098/this.h;
+      ortho.position.set(chart.x+Math.sin(a)*154,340,z+Math.cos(a)*154);
+      ortho.lookAt(chart.x,0,z);ortho.updateProjectionMatrix();
+    }else if(this.view==='title'||this.view==='lost'){
+      const portrait=this.w/this.h<1.1;
+      const sway=this.still?0:Math.sin(this.t*.17);
+      cam.position.set(-14.45+.12*sway,2.38+.034*sway,7.26);
+      cam.rotation.set(portrait?.14:.077,portrait?-1.015:-.785+.008*sway,0,'YXZ');
+    }else if(this.view==='won'){
+      cam.position.set(7.4,2.54,-216);
+      cam.lookAt(this.w/this.h<1.1?1:5.55,3.3,-198);
+    }else if(this.view==='site'){
+      this.siteCamera();
     }else if(this.view==='platform'){
       cam.position.set(p.x,2.77+Math.sin(p.bob)*.033,p.z);cam.rotation.set(p.pitch,p.yaw,0,'YXZ');
     }else {
       const cab=this.view==='cab',offset=V(dir.z,0,-dir.x);
       const a=this.lookYaw||0,look=dir.clone().applyAxisAngle(V(0,1,0),a);
       if(cab){
-        cam.position.copy(pos).addScaledVector(dir,6.59);cam.position.y=3.87+Math.sin(this.t*15)*.027;
+        cam.position.copy(pos).addScaledVector(dir,7.08);cam.position.y=3.87+(this.still?0:Math.sin(this.t*15)*.027);
         cam.lookAt(cam.position.clone().addScaledVector(look,14).add(V(0,-2.65+(this.lookPitch||0)*14,0)));
       }else{
-        cam.position.copy(pos).addScaledVector(look,-17.3).addScaledVector(offset,7.42);cam.position.y=9.34+(this.lookPitch||0)*8;
-        cam.lookAt(pos.clone().addScaledVector(dir,5.72).add(V(0,1.45,0)));
+        const side=this.path?.side||1;
+        const behind=this.travel-(this.reversing?-1:1)*17;
+        const p=this.path?.at(behind);
+        if(p && behind>0 && behind<this.path.length){
+          const tail=V(p.x,0,p.z).sub(pos).normalize().applyAxisAngle(V(0,1,0),a);
+          cam.position.copy(pos).addScaledVector(tail,17);
+        }else cam.position.copy(pos).addScaledVector(look,-17);
+        cam.position.addScaledVector(offset,side*(this.reversing?-1:1)*5.3);
+        cam.position.y=11.8+(this.lookPitch||0)*8;
+        cam.lookAt(pos.clone().addScaledVector(dir,3.8).add(V(0,1.5,0)));
       }
     }
+    const fov=['title','won','lost'].includes(this.view)?clamp(2*Math.atan(.865*this.h/this.w)*180/PI,47,82):62;
+    if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix();}
     this.active.updateMatrixWorld();
   }
   project(p,y=.4){
@@ -134,7 +168,7 @@ class Valley {
     const q=this.ray.ray.intersectPlane(this.ground,V());return q&&{x:q.x,z:q.z};
   }
   step(dt){
-    this.t+=dt;this.night=clamp(this.night+(this.dark?1:-1)*dt*.81,0,1);
+    this.t+=dt;this.night=this.view==='title'?.46:clamp(this.night+(this.dark?1:-1)*dt*.81,0,1);
     this.setCamera();this.weather(dt);this.updateLight();
     this.r.render(this.scene,this.active);
   }
