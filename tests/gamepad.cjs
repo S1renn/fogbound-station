@@ -119,11 +119,18 @@ for(const [id,name] of Object.entries(inputNames)){
         await key(3);assert.equal(await view(),'chase');await key(3);assert.equal(await view(),'map');
         await key(3);assert.equal(await view(),'cab');await key(9);await key(1);
       }
+      if(id==='shop'){
+        await wait('#incident[data-kind="camp"] button');await glyph('back',1);await key(1);
+        await wait('[data-a="search"]');await glyph('ok',0);await shot('camp');await key(0);
+        assert.ok((await state()).camps.shop);await key(0);
+        await wait('#incident[data-kind="horn"] button');await glyph('back',1);await key(1);
+        assert.equal((await state()).threat,'fled');
+      }
       await wait('[data-a="confirm"]');
       const s=await state();
       assert.equal(s.target,id);
       if(id==='radio'){
-        assert.equal(s.capacity,205);await key(1);await key(1); // Recall, then cancel.
+        assert.equal(s.capacity,670);await key(1);await key(1); // Recall, then cancel.
         for(let i=0;i<s.freq;i++)await key(15);
         await key(0);
       }else if(id==='power'||id==='shop'){

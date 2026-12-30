@@ -14,7 +14,7 @@ class RouteChart {
   }
   pan(dx,dy) {
     const w=this.world, c=w.chart;
-    const units=2*w.ortho.top/w.h, factor=1-1/c.zoom;
+    const units=2*w.ortho.top/w.h, factor=(1-1/c.zoom)*Rail.scale;
     c.x=clamp(c.x-dx*units,-184*factor,184*factor);
     c.z=clamp(c.z-dy*units*1.098,-105*factor,105*factor);
   }
@@ -35,12 +35,12 @@ class RouteChart {
     const pts=list=>list.map(v=>{const {x,y}=xy(v);return x.toFixed(1)+','+y.toFixed(1);}).join(' ');
     const rect=(l,r,t,b)=>pts([{x:l,z:t},{x:r,z:t},{x:r,z:b},{x:l,z:b}]);
     const scale=xy({x:1,z:0}).x-xy({x:0,z:0}).x;
-    let html=`<defs><pattern id="grid" patternUnits="userSpaceOnUse" width="${scale*20}" height="${scale*18.22}" x="${w.w/2-c.x*scale}" y="${xy({x:0,z:0}).y}">
-        <path d="M0 0H${scale*20}M0 0V${scale*18.22}"/></pattern>
+    let html=`<defs><pattern id="grid" patternUnits="userSpaceOnUse" width="${scale*60}" height="${scale*54.66}" x="${w.w/2-c.x*scale}" y="${xy({x:0,z:0}).y}">
+        <path d="M0 0H${scale*60}M0 0V${scale*54.66}"/></pattern>
         <pattern id="stripe" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(35)">
         <rect width="2" height="8" fill="#f8684c" opacity=".34"/></pattern></defs>
         <rect width="100%" height="100%" fill="url(#grid)"/>
-        <polygon points="${rect(-174,174,-105,99)}" class="bounds"/>`;
+        <polygon points="${rect(...Rail.bounds)}" class="bounds"/>`;
     let markers='';
     const pin=(p,cls,content)=> {
       const {x,y}=xy(p);
@@ -70,7 +70,7 @@ class RouteChart {
       if(s.taken[supply.id])continue;
       const selected=path?.grabs.some(item=>item.id===supply.id);
       pin(supply,'supply'+(selected?' active':''),UI.btn('supply',
-        `<span class="marker">${UI.icon(supply.icon)}</span><b>${supply.id==='air'?'滤芯 +1':'钢轨 +40'}</b>`,'','spot',
+        `<span class="marker">${UI.icon(supply.icon)}</span><b>${supply.id==='air'?'滤芯 +1':'钢轨 +120'}</b>`,'','spot',
         `data-index="${supply.id}" title="${supply.desc}" aria-label="${supply.name}" ${edit?'':'disabled'}`));
     }
     if(edit)s.points.forEach((point,i)=>{

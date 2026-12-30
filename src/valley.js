@@ -1,7 +1,9 @@
 function buildValley(world) {
   const {scene,m}=world,b=new Batch(m),rand=randomStream(7047);
   const box=(...args)=>b.box(...args),cyl=(...args)=>b.cyl(...args),plane=(...args)=>b.plane(...args),rod=(...args)=>b.rod(...args);
-  const shine=(x,y,z,size=1.8,color=0xffa041)=>world.flares.push(sprite(scene,m.haze,color,x,y,z,size,.62));
+  // Translate landmark clusters without stretching the station architecture.
+  const anchor=(x,z)=>{b.dx=x*(Rail.scale-1);b.dz=z*(Rail.scale-1);};
+  const shine=(x,y,z,size=1.8,color=0xffa041)=>world.flares.push(sprite(scene,m.haze,color,x+b.dx,y,z+b.dz,size,.62));
   function wire(a,d,dip,r=.028){
     let prev=a;
     for(let i=1;i<=12;i++){const t=i/12,p=a.clone().lerp(d,t);p.y-=4*dip*t*(1-t);rod(prev,p,r,'black',5);prev=p;}
@@ -163,7 +165,7 @@ function buildValley(world) {
     for(let j=0;j<5;j++)cyl(x,h*(.62+.076*(j+.5)),z,r*.92,h*.076,j%2?'cream':'wine',14);
     for(let j=1;j<=7;j++)cyl(x,h*j/7,z,r*1.048,.27,'iron',14);
     cyl(x,h+.35,z,.22,.57,'warning');shine(x,h+.77,z,5.41,0xff3213);
-    world.stacks.push({x,y:h,z});
+    world.stacks.push({x:x+b.dx,y:h,z:z+b.dz});
   }
   function hangar(x,z,w,h,d,wall){
     box(x,h*.5,z,w,h,d,wall);box(x,h,z,w+.65,.48,d+.59,'soot');
@@ -194,8 +196,9 @@ function buildValley(world) {
     b.add(new T.ConeGeometry(r+.43,h*.1,20),'soot',x,h*.987,z,1,1,1);
   }
 
-  tower(-73,13.8,25,4.6);hangar(-83,13.2,9,7,9,'brick');tower(46,-74,19,4);
+  anchor(-79,13);tower(-73,13.8,25,4.6);hangar(-83,13.2,9,7,9,'brick');anchor(46,-74);tower(46,-74,19,4);
   // Radio relay, power plant, medical post and repair shop.
+  anchor(-139,-56);flood(-145,-67,9);
   hangar(-134,-69,16,9,11,'wall');
   for(let i=0;i<4;i++){
     const p=(n,t)=>V(-150+Math.cos(n*PI/2+PI/4)*(5-t*4),t*42,-74+Math.sin(n*PI/2+PI/4)*(5-t*4));
@@ -207,15 +210,19 @@ function buildValley(world) {
   }
   cyl(-150,45,-74,.15,8.57,'iron');cyl(-150,49.4,-74,.43,.73,'warning');
   shine(-150,49.85,-74,7.4,0xff3213);cyl(-148,31,-71,2.09,.78,'ivory',14,PI/2);
+  anchor(139,-60);flood(152,-68,12);
   hangar(135,-76,26,15,18,'brick');stack(150,-86,48,2.49);stack(156,-83,34,2.34);
   for(let x of [124,130,136,142,148]){
     pole(x,-88,22);if(x<148)wire(V(x,21.76,-88),V(x+6,21.76,-88),.78,.082);
   }
+  anchor(140,63);flood(127,70,9);
+  for(let i=0;i<7;i++)crate(146+rand()*8,0,68+rand()*2,1.67);
   hangar(140,81,29,10.3,21,'tin');
   plane(140,7.2,70.21,9.03,2.14,'cargo',PI);
+  anchor(-132,64);flood(-142,71,9);
   hangar(-132,81.69,25,10,20,'facade');plane(-132,7.56,71.38,3.86,3.86,'med',PI);
-  flood(-142,71,9);flood(127,70,9);flood(152,-68,12);flood(-145,-67,9);
-  for(let i=0;i<7;i++){crate(146+rand()*8,0,68+rand()*2,1.67);barrel(-142+rand()*6,0,70);}
+  for(let i=0;i<7;i++)barrel(-142+rand()*6,0,70);
+  anchor(0,-99);
   // Northern cut through the mountainside, with a separate movable blast gate.
   for(let i=-5;i<=5;i++){
     if(!i)continue;
@@ -233,9 +240,9 @@ function buildValley(world) {
   const locked=new Batch(m);locked.plane(0,9.57,-109.22,4.38,.94,'exitLamp');world.locked=locked.build(scene);
   const op=new Batch(m);op.plane(0,9.57,-109.22,4.38,.94,'openLamp');
   for(const s of [-1,1])op.box(s*4.93,8.72,-108.95,1.1,.67,.06,'go');
-  for(let n=0;n<10;n++)op.box(0,8.25,-114-n*6,2.44,.31,.96,'lit');
-  drawRail(scene,m,Rail.measure([{x:0,z:Rail.sites.exit.z},{x:0,z:-268}]));
+  drawRail(scene,m,Rail.measure([{x:0,z:Rail.sites.exit.z},{x:0,z:-268+b.dz}]));
   world.open=op.build(scene);world.open.visible=false;
+  for(const g of [world.gate,world.open,world.locked])g.position.z=b.dz;
   // Receiving platform beyond the blast door. The train stops here at daybreak.
   box(6.9,.47,-200,9.4,.94,36,'concrete');
   box(6.9,.995,-200,9.54,.14,36,'slab');
@@ -252,82 +259,20 @@ function buildValley(world) {
   box(-4.3,5.2,-207,.94,1.65,.29,'black');
   cyl(-4.3,5.03,-207.18,.28,.15,'go',16,PI/2);
   shine(-4.3,5.03,-207.32,3.8,0x79ffae);
+  anchor(0,0);
   // Industrial silhouettes behind the fog.
   for(let s of [-1,1]) {
     for(let i=-2;i<=2;i++){
-      const xx=35+i*68;
-      if(Math.abs(xx)>52){
-        hangar(xx,s*148,43,19+rand()*14,27,'facade');stack(xx+9,s*157,47+rand()*22,2.83);
+      const xx=(35+i*68)*Rail.scale;
+      if(Math.abs(xx)>150){
+        hangar(xx,s*148*Rail.scale,43,19+rand()*14,27,'facade');stack(xx+9,s*157*Rail.scale,47+rand()*22,2.83);
       }
-      hangar(s*210,i*52,38,18+rand()*15,31,'facade');
+      hangar(s*210*Rail.scale,i*52*Rail.scale,38,18+rand()*15,31,'facade');
     }
-    stack(s*186,-61,53,3.18);stack(s*197,-71,62,3.2);
+    stack(s*186*Rail.scale,-61,53,3.18);stack(s*197*Rail.scale,-71,62,3.2);
   }
   b.build(scene);
-  const groundGeo=new T.PlaneGeometry(720,580,198,168);groundGeo.rotateX(-PI/2);
-  const {uv,position}=groundGeo.attributes,colors=[];
-  for(let i=0;i<position.count;i++) {
-    const x=position.getX(i),z=position.getZ(i);
-    uv.setXY(i,x/6.8,z/6.8);
-    const outside=Math.max(Math.abs(x)-176,Math.abs(z)-110,0);
-    const hills=clamp(outside*.012,0,1)*(33+rand()*7+Math.sin(x*.1+z*.07)*9+Math.cos(z*.097)*7);
-    if(outside>1) {
-      const width=8+clamp((-z-163)/26,0,1)*34;
-      const cut=z<-110?clamp((Math.abs(x)-width)/16,0,1):1;
-      position.setY(i,hills*cut);
-    }
-    const noise=Math.sin(x*.36+Math.cos(z*.094))*Math.sin(z*.227)+Math.sin(x*.07+z*.132)*.74+rand()*.66;
-    const a=clamp(.68+noise*.29,.32,1.28);
-    colors.push(a*(.98+Math.cos(z*.075+x*.03)*.11),a*(1.01+Math.sin(.4*x)*.082),a*.91);
-  }
-  groundGeo.computeVertexNormals();groundGeo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  const soil=m.earth.clone();soil.vertexColors=true;
-  const ground=new T.Mesh(groundGeo,soil);ground.receiveShadow=true;scene.add(ground);
-  // Forest uses crossed cutouts. Scattered trees in the work area yield to laid track.
-  const forest=new Batch(m),trees=[];
-  function pine(x,z,h,y=0) {
-    const angle=rand()*PI,w=h*(.57+rand()*.16);
-    forest.plane(x,y+h*.493,z,w,h,'pine',angle);forest.plane(x,y+h*.493,z,w,h,'pine',angle+PI/2);
-    forest.shade(x,z,.83*h,.79*h,y+.024,'shade');
-  }
-  for(let i=0;i<1850;i++) {
-    const x=(rand()-.5)*490,z=(rand()-.5)*340,outer=Math.max(Math.abs(x)-170,Math.abs(z)-101);
-    if(outer<-1||Math.abs(x)<16&&z<-70)continue;
-    pine(x,z,10+rand()*18,Math.max(0,outer*.18-2));
-  }
-  const clearForTree=(p)=>Rail.free(p)&&!(Math.abs(p.x)<32&&Math.abs(p.z)<25) &&
-    ![...Object.values(Rail.sites),...Rail.supply].some(q=>Rail.distance(p,q)<11)&&!Rail.zones.some(q=>Rail.distance(q,p)<q.r);
-  for(let i=0;i<82;i++){
-    let x=rand()*334-167,z=rand()*194-97;
-    for(let k=0;k<4+rand()*6;k++){
-      let p={x:x+rand()*19-9,z:z+rand()*19-9};
-      if(clearForTree(p))trees.push({...p,h:6+rand()*11,a:rand()*PI});
-    }
-  }
-  world.scatter=path=>{
-    disposeGeometry(world.smallTrees);const green=new Batch(m);
-    trees.forEach(({x,z,h,a})=>{
-      if(path&&Rail.near(path.line,{x,z},8.5))return;
-      green.plane(x,h*.493,z,h*.67,h,'pine',a);green.plane(x,h*.493,z,h*.67,h,'pine',a+PI/2);
-      green.shade(x,z,h*.9,h*.85,.024,'shadow');
-    });
-    world.smallTrees=green.build(scene);
-  };
-  world.scatter(null);
-  for(let i=0;i<145;i++){
-    const x=(i%2?1:-1)*(14+rand()*24);
-    if(x<0||x>28)pine(x,-186-rand()*83,9+rand()*15);
-  }
-  for(let i=0;i<3500;i++) {
-    const x=rand()*360-180,z=rand()*215-107,h=rand()*.83+.35;
-    if(Math.abs(x)<25&&z<16&&z>-3.66)continue;
-    forest.plane(x,h*.48,z,h*2.4,h,'grass',rand()*tau);
-  }
-  for(let i=0;i<185;i++) {
-    const x=rand()*46-23,z=-3.3-rand()*8,h=rand()*.67+.4;
-    forest.plane(x,h*.48,z,h*1.9,h,'grass',rand()*PI);
-  }
-  forest.build(scene,false);
+  buildRange(world);
   for(const {x,z,id} of Rail.supply) {
     const chest=new Batch(m);chest.box(x,.97,z,2.6,1.97,1.95,'yellow');chest.box(x,1.1,z,2.65,.4,2,'stripe');chest.box(x,2,z,2.73,.16,2.06,'iron');
     world.crates[id]=chest.build(scene);

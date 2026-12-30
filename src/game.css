@@ -456,3 +456,14 @@ body[data-view="ending"] #grade{background:linear-gradient(90deg,#061110fa,#0c18
   .using-pad .platform .keys{display:none}
   .using-pad .terminal{max-height:calc(100vh - var(--strip) - 80px)}
 }
+
+/* Transient actions are anchored to the actual travel dock at every aspect ratio. */
+#incident{position:absolute;bottom:calc(100% + 15px);left:50%;transform:translateX(-50%);width:max-content}
+#incident button,#incident>span{display:flex;align-items:center;gap:10px;background:#1d1911f2;color:var(--gold);padding:0 18px;min-height:45px;border:1px solid #ffc1649e;border-radius:3px;box-shadow:0 4px 24px #0006}
+#incident button:hover{background:#352918}
+#incident button:has(.ico) kbd{font-size:13px}
+#incident[data-kind="horn"] button{color:#ffc0a4;background:#331b16ee;border-color:#ff9476}
+#weather{color:#c9d9db}
+[data-view="camp"] #grade{background:linear-gradient(90deg,#050d0c0d 35%,#051114ad),linear-gradient(0deg,#0a131454,transparent 40%,#040e0f42)}
+@media(max-width:740px){.weather{gap:6px}.weather button{font-size:13px}#incident{bottom:calc(100% + 10px)}}
+@media(max-height:470px){#incident{left:auto;right:0;transform:none;bottom:calc(100% + 6px)}#incident>span,#incident button{min-height:34px;font-size:13px}}

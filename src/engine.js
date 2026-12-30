@@ -100,7 +100,7 @@ function cylinder(k=10) {return UNIT[k]||(UNIT[k]=new T.CylinderGeometry(1,1,1,k
 const qUp=V(0,1,0),vTmp=V(),mTmp=new T.Matrix4(),nTmp=new T.Matrix3();
 function rot(a=0,b=0,c=0){return new T.Quaternion().setFromEuler(new T.Euler(a,b,c,'YXZ'));}
 class Batch {
-  constructor(materials){this.m=materials;this.buckets=new Map();}
+  constructor(materials){this.m=materials;this.dx=0;this.dz=0;this.buckets=new Map();}
   add(geo,mat,x,y,z,sx,sy,sz,quat) {
     const material=this.m[mat];
     if(!material)throw Error('Missing material '+mat);
@@ -108,7 +108,7 @@ class Batch {
     if(!bucket){bucket={p:[],n:[],u:[],i:[]};this.buckets.set(material,bucket);}
     const {p,n,u,i}=bucket,offset=p.length/3;
     const {position,normal,uv}=geo.attributes,idx=geo.index;
-    mTmp.compose(V(x,y,z),quat||new T.Quaternion(),V(sx,sy,sz));nTmp.getNormalMatrix(mTmp);
+    mTmp.compose(V(x+this.dx,y,z+this.dz),quat||new T.Quaternion(),V(sx,sy,sz));nTmp.getNormalMatrix(mTmp);
     const period=material.userData.repeat;
     for(let j=0;j<position.count;j++) {
       vTmp.fromBufferAttribute(position,j).applyMatrix4(mTmp);p.push(vTmp.x,vTmp.y,vTmp.z);
@@ -153,10 +153,10 @@ function sprite(parent,map,color,x,y,z,dimension,opacity=.8,add=true) {
 function seededSky(){
   const shader=new T.ShaderMaterial({
     side:T.BackSide,fog:false,depthWrite:false,
-    uniforms:{uNight:{value:0},uTime:{value:0}},
+    uniforms:{uNight:{value:0},uRain:{value:0},uTime:{value:0}},
     vertexShader:'varying vec3 dir; void main(){ dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader:[
-      'varying vec3 dir; uniform float uNight;uniform float uTime;',
+      'varying vec3 dir; uniform float uNight;uniform float uRain;uniform float uTime;',
       'float rnd(vec2 i){ vec3 p=fract(vec3(i.xyx)*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}',
       'float noise(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rnd(a),rnd(a+vec2(1.,0.)),f.x),mix(rnd(a+vec2(0.,1.)),rnd(a+1.),f.x),f.y);}',
       'void main(){vec3 p=normalize(dir);float h=max(.0,p.y);vec2 v=p.xz/(h+.07)*2.+vec2(.004*uTime,0.);',
@@ -165,9 +165,12 @@ function seededSky(){
       'vec3 day=mix(vec3(.77,.745,.63),vec3(.24,.36,.45),smoothstep(.0,.58,h));',
       'day+=vec3(.48,.43,.39)*cloud-vec3(.24,.21,.17)*smoothstep(.41,.72,n);',
       'day+=vec3(1.,.69,.3)*(.44*pow(sun,10.)+1.5*pow(sun,490.)+smoothstep(.9993,.9996,sun));',
-      'float moon=max(dot(p,normalize(vec3(-.5,.5,-.8))),0.);',
-      'vec3 ng=mix(vec3(.057,.102,.146),vec3(.003,.008,.025),smoothstep(.0,.6,h))+cloud*vec3(.018,.023,.032);',
-      'ng+=vec3(.47,.68,.87)*(.11*pow(moon,36.)+smoothstep(.9992,.9996,moon));',
+      'day=mix(day,mix(vec3(.32,.39,.44),vec3(.07,.11,.17),smoothstep(.0,.6,h))+cloud*.11,uRain);',
+      'float moon=max(dot(p,normalize(vec3(-.89,.24,-.46))),0.);',
+      'vec3 ng=mix(vec3(.024,.047,.082),vec3(.001,.003,.012),smoothstep(.0,.58,h))+cloud*vec3(.007,.013,.020);',
+      'float stars=smoothstep(.997,1.,rnd(floor(p.xz/(.09+h)*420.)))*smoothstep(.04,.48,h);',
+      'ng+=(vec3(.51,.68,.87)*(.08*pow(moon,32.)+.18*pow(moon,380.)+smoothstep(.99942,.9996,moon))+stars*.38)*(1.-cloud*.75);',
+      'ng=mix(ng,vec3(.016,.029,.046)*(.43+.85*cloud+max(0.,1.-h*4.)*.6),uRain);',
       'gl_FragColor=vec4(mix(day,ng,uNight),1.);',
       '#include <colorspace_fragment>',
       '}'].join('\n')

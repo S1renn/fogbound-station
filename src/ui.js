@@ -20,6 +20,7 @@ const UI = (function(R,D){
     track:'M9 3 4 21M15 3l5 18M6 6h12M4 12h16M2 18h20',
     filter:'M5 5h14v14H5zm2-3h10M7 22h10M9 9v6m3-6v6m3-6v6',
     sun:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
+    fire:'M13 2c1 6-5 6-3 11 2-1 4-3 5-6 3 3 5 6 5 9a8 8 0 0 1-16 0c0-4 3-8 9-14z',
     moon:'M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10z',
     check:'m4 12 5 5L20 6',undo:'M9 5l-6 6 6 6m-6-6h11q7 0 7 8',
     clear:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
@@ -57,7 +58,7 @@ const UI = (function(R,D){
           ${btn('settings','游戏设置','settings','textBtn')}
         </nav>
       </div>
-      <div class="menuFoot"><span><i class="pilot"></i>${can?`第 ${pad(saved.day)} 天 · 已自动保存`:'北线封锁中'}</span><span>V 1.1</span></div>
+      <div class="menuFoot"><span><i class="pilot"></i>${can?`第 ${pad(saved.day)} 天 · 已自动保存`:'北线封锁中'}</span><span>V 1.2</span></div>
     </div>`;
   }
   function hud(s,p,label) {
@@ -110,8 +111,9 @@ const UI = (function(R,D){
   function travel(s,p,view,speed) {
     const home=s.phase==='back', escaping=s.phase==='escape', name=R.sites[s.target].name;
     return hud(s,p,home?'返程':escaping?'撤离':'夜行')+(view==='map'?chart():'')+`
-      <div class="feed">${icon('signal')} D-07 <i></i>${view==='map'?'线路追踪':view==='cab'?'前方视野':'跟随视角'}</div>
+      <div class="feed">${icon('signal')} D-07 <i></i>${view==='map'?'线路追踪':view==='cab'?'前方视野':'跟随视角'}<i></i><span id="weather"></span></div>
       <div class="dock travel">
+        <div id="incident" aria-live="polite"></div>
         <div class="journey">
           <small>${home?name:escaping?'北线隧道':'雾谷站'} ${icon('arrow')} ${home?'雾谷站':escaping?'封锁线外':name}</small>
           <div class="progress"><div></div></div>
@@ -121,9 +123,27 @@ const UI = (function(R,D){
         ${btn('speed','×'+speed,'speed',speed===1?'soft':'selected','aria-label="切换速度" title="切换速度 · 空格"')}
       </div>`;
   }
+  function encounter(kind){
+    if(kind==='braking')return '<span>'+icon('fire')+'  正在靠近火光…</span>';
+    if(kind==='camp')return btn('interact','火光 · 停车调查 '+key('E'),'fire','soft');
+    if(kind==='horn')return btn('interact','前方有生物 · 鸣笛驱赶 '+key('E'),'warning','soft');
+    return '';
+  }
+  function camp(s,p){
+    const found=s.camps[s.target];
+    return hud(s,p,'临时停车')+`<div class="terminal panel">
+      <small>${icon('fire')} 沿线调查 <i></i> ${R.sites[s.target].name}方向</small>
+      <h2>${found?'箱子里的便笺':'林间的火堆'}</h2>
+      ${found?`<p class="account">${escape(s.stories[0]?.text.replace('林间火堆 · ','')||'')}</p>
+        <p>已记入调查日志。</p>${btn('depart','继续行车 '+key('E'),'train','primary')}`:`
+        <p>木柴还在噼啪作响，四周却没有人影。火堆边有一只封着黄黑胶带的箱子。远处传来碎石滚动的声音。</p>
+        ${btn('search','搜查木箱 '+key('E'),'track','primary')}
+        ${btn('depart','直接离开','','link')}`}
+    </div>`;
+  }
   const accounts={
     radio:'「这里是北线末班车。雾已经漫过车窗。七号站，如果还能听见，记下我的呼号。隧道另一头，天是亮的。」',
-    power:'断路器合上了。隧道方向的信号逐盏亮起。值班员在电箱盖内侧写着一行字：“别关电。站上还有人。”',
+    power:'断路器合上了。地下传来一阵低沉的嗡鸣，窗外的信号灯依然黑着。值班员在电箱盖内侧写着一行字：“别关电。站上还有人。”',
     shop:'库门后停着一节刚修好的密封舱。检修单的末行只有一句话：“留给最后下班的那个人。”',
     clinic:'药柜里还剩两枚滤芯。夹在下面的是一本疏散登记册，末页列着所有登上末班车的人。你把它收进了行囊。'
   };
@@ -187,9 +207,10 @@ const UI = (function(R,D){
     if(kind==='pause')return wrap(`<div class="stack">${btn('close','继续游戏','play','primary')+btn('help','值班手册','book')+btn('settings','游戏设置','settings')+btn('home','保存并返回主菜单','home')}</div>`);
     if(kind==='help')return wrap(`<p>毒雾封锁了雾谷站。你是最后一名调度员。白天铺轨，夜间派 D-07 出站，集齐三位密码后登车撤离。</p>
       <h3>01　规划线路</h3><p>打开调度图，选择广播塔、变电所或检修库。在空地加弯道，绕开红色干扰区。经过金色补给箱可自动回收。返程后钢轨可以重复使用。</p>
-      <h3>02　活到明天</h3><p>每次返程消耗一天滤芯，调查时提交错误也会消耗一天。医务站有两枚备用滤芯。不要等到最后一天才动身。</p>
-      <h3>03　打开闸门</h3><p>前往北线隧道，依次输入电台呼号、供电编号、舱室编号。打开日志可以查看已找到的数字。</p>
-      <div class="shortcuts">WASD　移动　·　拖动环视　·　M　地图<br>Z　撤销　·　J　日志　·　Esc　暂停 / 返回<br>C　行车视角　·　空格　倍速　·　F　全屏</div>
+      <h3>02　夜行山谷</h3><p>路边有火光时，可停车搜查木箱。第一次搜查会额外找到一枚滤芯。遇到扑向车头的生物，鸣笛可以把它吓退，否则列车会短暂减速。游戏设置里可以调节雨势。</p>
+      <h3>03　活到明天</h3><p>每次返程消耗一天滤芯，调查时提交错误也会消耗一天。医务站有两枚备用滤芯。不要等到最后一天才动身。</p>
+      <h3>04　打开闸门</h3><p>前往北线隧道，依次输入电台呼号、供电编号、舱室编号。打开日志可以查看已找到的数字。</p>
+      <div class="shortcuts">WASD　移动　·　拖动环视　·　M　地图<br>Z　撤销　·　J　日志　·　Esc　暂停 / 返回<br>E　停车 / 搜查 / 鸣笛<br>C　行车视角　·　空格　倍速　·　F　全屏</div>
       <div id="padManual"></div>
       ${btn('close','明白了','check','primary')}`);
     if(kind==='settings')return wrap(`<label>环境与音效 <output id="vol">${p.volume}%</output></label>
@@ -198,6 +219,7 @@ const UI = (function(R,D){
       <label>手柄布局 <span id="layoutStatus"></span></label>
       <div class="choices layouts">${[['auto','自动'],['switch','Switch'],['xbox','Xbox'],['ps','PlayStation']].map(([id,name])=>btn('layout',name,'','soft',`data-index="${id}"`)).join('')}</div>
       <div id="layoutSample"></div>
+      <label>天气</label><div class="choices weather">${[['auto','自动'],['clear','无雨'],['rain','降雨'],['storm','暴雨']].map(([id,name])=>btn('weather',name,'',p.weather===id?'selected':'soft',`data-index="${id}" aria-pressed="${p.weather===id}"`)).join('')}</div>
       <label>减少镜头晃动 <input id="still" type="checkbox" ${p.still?'checked':''}></label>
       <div class="stack">${btn('full','切换全屏','full')+btn('close','完成','check','primary')}</div>`);
     if(kind==='log')return wrap(`<p>北线闸门密码　/　按从左至右的顺序输入</p>
@@ -209,5 +231,5 @@ const UI = (function(R,D){
     return wrap(`<p>${fresh?'当前的自动存档将被替换。':s.air===1?'返程会耗尽最后一枚滤芯。':'未完成的调查将被放弃。返程后消耗一天滤芯。'}</p>
       <div class="choices">${btn('close','取消')+btn(fresh?'restart':'return',fresh?'开始新的游戏':'确认返程','','primary')}</div>`);
   }
-  return {emblem,icon,tool,btn,pad,next,menu,platform,planner,planControls,travel,inspect,ending,panel,frequency,wave};
+  return {emblem,icon,tool,btn,pad,next,menu,platform,planner,planControls,travel,encounter,camp,inspect,ending,panel,frequency,wave};
 })(Rail,Dispatch);

@@ -4,7 +4,7 @@
   const ui=$('#ui'), modal=$('#overlay'), canvas=$('#cv');
   const saveKey='fogbound.dispatch.4', optionsKey='fogbound.settings';
   const sound=new RailwaySound();
-  const settings={volume:55,quality:1,still:matchMedia('(prefers-reduced-motion: reduce)').matches,layout:'auto'};
+  const settings={volume:55,quality:1,still:matchMedia('(prefers-reduced-motion: reduce)').matches,layout:'auto',weather:'auto'};
   let pad;
   const keys=new Set();
   const tunnel=R.measure([R.sites.exit,{x:0,z:R.sites.exit.z-D.tunnelLength}]);
@@ -18,6 +18,7 @@
       if(Number.isFinite(prefs.volume))settings.volume=clamp(prefs.volume,0,100);
       if([.55,.8,1].includes(prefs.quality))settings.quality=prefs.quality;
       if(Object.hasOwn(Controller.layouts,prefs.layout))settings.layout=prefs.layout;
+      if(['auto','clear','rain','storm'].includes(prefs.weather))settings.weather=prefs.weather;
       if(typeof prefs.still==='boolean')settings.still=prefs.still;
     }
     stored=D.restore(localStorage.getItem(saveKey));
@@ -39,7 +40,7 @@
   }
   function options() {
     write(optionsKey,settings);
-    w.still=settings.still;
+    w.still=settings.still;w.air.mode=settings.weather;
     document.body.classList.toggle('still',settings.still);
     if(w.quality!==settings.quality) {w.quality=settings.quality;w.resize();dirty=true;}
     volume();
@@ -109,7 +110,7 @@
   }
   function phase() {
     dirty=true;save();crates();
-    w.dark=s.phase!=='day';
+    w.dark=s.phase!=='day';w.air.day=s.day;
     w.lookPitch=w.lookYaw=0;
     w.site=s.target;
     if(s.phase==='day'){
@@ -122,7 +123,8 @@
       render('ending');
     }else{
       pose();
-      if(s.phase==='inspect'||s.phase==='report')render('site');
+      if(s.phase==='camp')render('camp');
+      else if(s.phase==='inspect'||s.phase==='report')render('site');
       else render(s.phase==='escape'?'cab':camera);
     }
   }
@@ -134,6 +136,7 @@
     if(mode==='title')ui.innerHTML=U.menu(stored,settings);
     else if(mode==='ending')ui.innerHTML=U.ending(s);
     else if(mode==='platform')ui.innerHTML=U.platform(s,settings);
+    else if(mode==='camp')ui.innerHTML=U.camp(s,settings);
     else if(mode==='site'){
       ui.innerHTML=U.inspect(s,settings);
       if(s.phase==='inspect')instrument();
@@ -174,6 +177,13 @@
   function progress(){
     const remaining=$('#remaining');
     if(!remaining)return;
+    const incident=$('#incident');
+    const kind=s.camp==='braking'?'braking':D.encounter(s,path);
+    if(incident.dataset.kind!==kind){
+      incident.dataset.kind=kind;
+      incident.innerHTML=U.encounter(kind);
+      pad.prompts();
+    }
     const len=s.phase==='escape'?D.tunnelLength:path.length;
     const dist=s.phase==='back'?s.distance:len-s.distance;
     $('#velocity').textContent=Math.round(D.velocity(s,path)*3.6)+' km/h';
@@ -181,11 +191,14 @@
     $('.progress div').style.transform='scaleX('+(1-dist/len)+')';
   }
   function move(dt) {
-    const before=s.phase;
+    const before=s.phase,threat=s.threat;
     const items=D.advance(s,path,dt*speed);
     if(items.length){
       crates();sound.click();toast(items.map(item=>'回收成功 · '+item.desc).join('　'));
       render(view);save();
+    }
+    if(s.threat!==threat&&s.threat==='hit'){
+      sound.impact();toast('黑影撞上了车头，列车短暂减速。');save();
     }
     if(s.phase!==before){
       sound.brake();
@@ -266,6 +279,15 @@
           settings.layout=index;options();pad.refresh();
         }
         return;
+      case 'weather':
+        if(['auto','clear','rain','storm'].includes(index)){
+          settings.weather=index;options();
+          document.querySelectorAll('[data-a="weather"]').forEach(b=>{
+            const chosen=b.dataset.index===index;
+            b.className=chosen?'selected':'soft';b.setAttribute('aria-pressed',String(chosen));
+          });
+        }
+        return;
       case 'quality':
         settings.quality=i;options();
         document.querySelectorAll('[data-a="quality"]').forEach(b=>b.className=Number(b.dataset.index)===i?'selected':'soft');
@@ -298,6 +320,18 @@
         plan();save();pad.refresh();return;
       case 'clear': return edit('',[]);
       case 'launch': return launch();
+      case 'interact': {
+        const event=D.interact(s,path);
+        if(event==='horn'){sound.horn();toast('汽笛响起，黑影逃回了林子。');}
+        if(event==='camp'){camera='cab';w.lookYaw=w.lookPitch=0;render(camera);}
+        if(event){progress();save();}
+        return;
+      }
+      case 'search':
+        if(D.search(s)){sound.click();phase();}
+        return;
+      case 'depart':
+        D.leaveCamp(s);camera='cab';phase();return;
       case 'speed':
         speed=speed===1?3:1;
         $('[data-a="speed"]').innerHTML=U.icon('speed')+'×'+speed;
@@ -376,7 +410,10 @@
         else keys.add(k);
       }else if(k==='KeyZ')action('undo');
       else if(k==='Enter')launch();
+    }else if(s.phase==='camp'){
+      if(k==='KeyE'||k==='Enter')action(s.camps[s.target]?'depart':'search');
     }else if(D.moving.includes(s.phase)){
+      if(k==='KeyE')action('interact');
       if(k==='Space'){e.preventDefault();action('speed');}
       if(s.phase==='escape')return;
       if(k==='KeyC')action(({cab:'chase',chase:'map',map:'cab'})[view]);
@@ -392,7 +429,7 @@
   }
   function pointerDown(e) {
     tap=null;
-    if(modal.open||!s||e.button!==0||!['platform','chase','cab','map'].includes(view))return;
+    if(modal.open||!s||e.button!==0||!['platform','chase','cab','map','camp'].includes(view))return;
     if(view==='map'&&s.phase!=='day')return;
     canvas.setPointerCapture(e.pointerId);
     const pos={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};
@@ -423,7 +460,7 @@
     if(e.pointerId===stick?.id){stick=null;$('#joystick')?.classList.remove('held');return;}
     if(e.pointerId!==drag?.id)return;
     if(view==='map'&&!drag.moved&&e.type==='pointerup')tap=w.cast(e.clientX,e.clientY);
-    if(['cab','chase'].includes(view))w.lookYaw=w.lookPitch=0;
+    if(['cab','chase','camp'].includes(view))w.lookYaw=w.lookPitch=0;
     drag=null;
   }
 
@@ -483,16 +520,20 @@
     pad.reader.poll(now);
     if(document.hidden||modal.open)return;
     const elapsed=lastFrame?(now-lastFrame)/1000:0;
-    const hz=view==='map'&&s.phase==='day'?12:view==='title'||view==='ending'||view==='site'?30:60;
+    const hz=view==='map'&&s.phase==='day'?12:view==='title'||view==='ending'||view==='camp'||view==='site'?30:60;
     if(!dirty&&elapsed<1/hz-.001)return;
     lastFrame=now;
     const dt=Math.min(elapsed,.25);
     if(view==='platform')walk(Math.min(dt,.095));
     if(s&&D.moving.includes(s.phase))move(dt);
-    sound.step(dt,s?D.velocity(s,path):0,s?.phase==='inspect'&&s.target==='radio'?Math.abs(s.dial-s.freq)/8:0,w.dark);
+    w.velocity=s?D.velocity(s,path):0;w.threat=s?.threat;
+    sound.step(dt,w.velocity,s?.phase==='inspect'&&s.target==='radio'?Math.abs(s.dial-s.freq)/8:0,
+      w.dark,w.air.rain,view==='camp',w.air.shelter);
     // A stationary orthographic view has no visible particles or moving shadows.
     if(!dirty&&view==='map'&&s.phase==='day'&&!w.night)return;
     w.step(dt);dirty=false;
+    const label=$('#weather');
+    if(label&&label.textContent!==w.air.label)label.textContent=w.air.label;
   }
   window.addEventListener('load',()=>{
     try {

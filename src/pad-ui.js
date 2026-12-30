@@ -39,7 +39,7 @@ class PadUI {
   }
   mode(){
     const {s,modal,view}=this.g.state();
-    if(modal||view==='title'||view==='ending'||view==='site')return 'menu';
+    if(modal||view==='title'||view==='ending'||view==='camp'||view==='site')return 'menu';
     if(view==='map'&&s.phase==='day')return 'chart';
     return view;
   }
@@ -80,7 +80,7 @@ class PadUI {
     const all=selector=>Array.from(document.querySelectorAll(selector));
     if(modal){
       if(modal==='settings')return [
-        all('#volume'),all('[data-a="quality"]'),all('[data-a="layout"]'),all('#still'),
+        all('#volume'),all('[data-a="quality"]'),all('[data-a="layout"]'),all('[data-a="weather"]'),all('#still'),
         all('dialog [data-a="full"]'),all('dialog .primary')
       ];
       if(modal==='new'||modal==='recall')return [all('dialog .choices button')];
@@ -142,6 +142,11 @@ class PadUI {
         target?.kind==='supply'?'切换补给':target?'移除途经点':'添加途经点';
       return {ls:['光标'],dpad:['换站'],triggers:['缩放'],west:['撤销','undo',!path],north:[s.target==='exit'?'撤离':'发车','launch',!s.target||!!path?.error],back:['站台','platform'],ok:[name,'plot']};
     }
+    if(view==='camp'){
+      const depart=['继续行车','depart'];
+      const rs=['环视'];
+      return s.camps[s.target]?{rs,west:log,ok:depart}:{rs,west:log,back:depart,ok:['搜查木箱','search']};
+    }
     if(view==='site'){
       if(s.phase==='report')return {west:log,ok:['返回雾谷站','return']};
       const abort=['放弃调查','recall'];
@@ -153,7 +158,9 @@ class PadUI {
     }
     const changeSpeed=[speed===1?'三倍速':'常速','speed'];
     if(s.phase==='escape')return {start:pause,ok:changeSpeed};
-    return {rs:['环视'],start:pause,west:log,north:['切换视角','camera'],ok:changeSpeed};
+    const event=Dispatch.encounter(s,path);
+    return {rs:['环视'],start:pause,west:log,north:['切换视角','camera'],
+      ...(event?{back:[event==='camp'?'停车调查':'鸣笛驱赶','interact']}:{}),ok:changeSpeed};
   }
   prompts(){
     if(!this.reader.enabled)return;
@@ -241,11 +248,11 @@ class PadUI {
   }
   hover(){
     if(!this.cursor)return null;
-    return this.items().find(t=>Rail.distance(t.p,this.cursor)<(t.kind==='site'?10:7));
+    return this.items().find(t=>Rail.distance(t.p,this.cursor)<Rail.scale*(t.kind==='site'?10:7));
   }
   cycle(step,all=false){
     const items=this.items().filter(t=>all?t.kind!=='drop':t.kind==='site');
-    const i=items.findIndex(t=>Rail.distance(t.p,this.cursor)<10);
+    const i=items.findIndex(t=>Rail.distance(t.p,this.cursor)<10*Rail.scale);
     const p=items[i<0?0:(i+step+items.length)%items.length].p;
     this.cursor={x:p.x,z:p.z};this.showCursor();this.prompts();
   }
@@ -274,12 +281,15 @@ class PadUI {
       w.player.pitch=clamp(w.player.pitch-ry*1.85*dt,-1.28,1.25);
     }else if(this.mode()==='chart'){
       if(x||y||rx||ry){
-        const step=dt*124/w.chart.zoom;
-        this.cursor.x=clamp(this.cursor.x+x*step,-174,174);
-        this.cursor.z=clamp(this.cursor.z+y*step,-105,99);
+        const step=dt*124*Rail.scale/w.chart.zoom,[left,right,top,bottom]=Rail.bounds;
+        this.cursor.x=clamp(this.cursor.x+x*step,left,right);
+        this.cursor.z=clamp(this.cursor.z+y*step,top,bottom);
         if((rx||ry)&&w.chart.zoom>1)this.g.pan(-rx*dt*480,-ry*dt*480);
         this.showCursor();this.prompts();
       }
+    }else if(view==='camp'){
+      w.lookYaw=rx*.65;w.lookPitch=-ry*.4;
+      if(ry)document.querySelector('.terminal').scrollTop+=ry*dt*370;
     }else if(view==='site'){
       if(ry)document.querySelector('.terminal').scrollTop+=ry*dt*370;
     }else if(s&&['cab','chase'].includes(view)){
